@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFRef, PDFStream, StandardFonts } from 'pdf-lib';
 
 const FIELD_WIDTHS = Object.freeze({
   Text1: 252,
@@ -36,6 +36,67 @@ function setCheckBox(form, name, checked) {
   const field = form.getCheckBox(name);
   if (checked) field.check();
   else field.uncheck();
+}
+
+function hashBytes(bytes) {
+  let hash = 2166136261;
+  for (const byte of bytes) {
+    hash ^= byte;
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function bytesEqual(left, right) {
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
+}
+
+function deduplicateStreams(context) {
+  const streamGroups = new Map();
+  const replacements = new Map();
+  const duplicateRefs = [];
+
+  for (const [ref, object] of context.enumerateIndirectObjects()) {
+    if (!(object instanceof PDFStream)) continue;
+
+    const contents = object.getContents();
+    const dictionary = object.dict.toString().replace(/\/Length\s+\d+\b/g, '/Length');
+    const key = `${dictionary}|${contents.length}|${hashBytes(contents)}`;
+    const group = streamGroups.get(key) ?? [];
+    const duplicate = group.find((candidate) => bytesEqual(candidate.contents, contents));
+    if (duplicate) {
+      replacements.set(ref.toString(), duplicate.ref);
+      duplicateRefs.push(ref);
+    } else {
+      group.push({ ref, contents });
+    }
+    streamGroups.set(key, group);
+  }
+
+  function rewriteReferences(object) {
+    if (object instanceof PDFRef) return replacements.get(object.toString()) ?? object;
+    if (object instanceof PDFStream) {
+      rewriteReferences(object.dict);
+    } else if (object instanceof PDFArray) {
+      for (let index = 0; index < object.size(); index += 1) {
+        object.set(index, rewriteReferences(object.get(index)));
+      }
+    } else if (object instanceof PDFDict) {
+      for (const [key, value] of object.entries()) {
+        object.set(key, rewriteReferences(value));
+      }
+    }
+    return object;
+  }
+
+  for (const [ref, object] of context.enumerateIndirectObjects()) {
+    if (!replacements.has(ref.toString())) rewriteReferences(object);
+  }
+  for (const ref of duplicateRefs) context.delete(ref);
 }
 
 export function fillStudentForm(form, student, font) {
@@ -94,5 +155,6 @@ export async function createCombinedPdf(templateBytes, students, onProgress = ()
     onProgress(index + 1, students.length);
   }
 
+  deduplicateStreams(output.context);
   return output.save();
 }

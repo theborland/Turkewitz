@@ -73,3 +73,13 @@ test('creates a flattened, correctly merged two-pages-per-student PDF', async ()
   assert.equal(output.getPageCount(), 4);
   assert.equal(output.getForm().getFields().length, 0);
 });
+
+test('deduplicates template content in multi-student PDFs', async () => {
+  const records = Array.from({ length: 5 }, (_, index) =>
+    `10/13 1000 T,Last${index},First${index},01/02/2018,2,TAL,IELD,200${index},WIDA SCREENER,2,3`,
+  );
+  const bytes = await createCombinedPdf(templateBytes, makeStudents(records));
+  const output = await PDFDocument.load(bytes);
+  assert.equal(output.getPageCount(), 10);
+  assert.ok(bytes.length < templateBytes.length * 2);
+});
