@@ -40,6 +40,13 @@ test('recognizes NO SCORE and kindergarten WIDA assessments', () => {
   assert.equal(students[1].assessment.firstScore, 'Oral: 1.5');
 });
 
+test('formats whole-number scores with a decimal and expands CMDN', () => {
+  const rows = parseCsv(`${headers}\n"10/13 1000 T","Test","Student","01/02/2018","PK","CMDN","IELD","1005","WIDA SCREENER","3","3"`);
+  const [student] = prepareStudents(rows, 2026);
+  assert.equal(student.school, 'Catherine Morrill Day Nursery');
+  assert.equal(student.assessment.composite, '3.0');
+});
+
 test('supports Pre-K eligibility in addition to ML Service decisions', () => {
   const rows = parseCsv(`${headers}\n"10/22 1000 Th","PreK","Student","04/24/2022","PK","YFO","IELD","1004","PreIPT","","1.0"`);
   const [student] = prepareStudents(rows, 2026);

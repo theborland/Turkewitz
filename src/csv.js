@@ -14,7 +14,7 @@ const REQUIRED_COLUMNS = [
 
 export const SCHOOL_NAMES = Object.freeze({
   ACR: 'Amanda C. Rowe Elementary School',
-  CMDN: 'Amanda C. Rowe Elementary School',
+  CMDN: 'Catherine Morrill Day Nursery',
   CBHS: 'Casco Bay High School',
   DHS: 'Deering High School',
   EST: 'East End Community School',
@@ -124,6 +124,11 @@ export function parseIntakeDate(value, year) {
   return `${String(month).padStart(2, '0')}/${String(day).padStart(2, '0')}/${fullYear}`;
 }
 
+export function formatScore(value) {
+  const score = String(value).trim();
+  return /^\d+$/.test(score) ? `${score}.0` : score;
+}
+
 export function prepareStudent(row, rowNumber, year) {
   const firstName = get(row, 'Student FIRST');
   const lastName = get(row, 'Student LAST');
@@ -166,15 +171,19 @@ export function prepareStudent(row, rowNumber, year) {
     assessment = {
       ...assessment,
       firstTest: 'WIDA SCREENER FOR K',
-      firstScore: `Oral: ${oral || 'N/A'}`,
+      firstScore: `Oral: ${oral ? formatScore(oral) : 'N/A'}`,
     };
   } else if (testType.toUpperCase().includes('WIDA SCREENER') && overall) {
-    assessment = { ...assessment, kind: 'wida', composite: overall };
+    assessment = { ...assessment, kind: 'wida', composite: formatScore(overall) };
   } else {
     assessment = {
       ...assessment,
       firstTest: testType,
-      firstScore: overall ? `Overall: ${overall}` : oral ? `Oral: ${oral}` : 'N/A',
+      firstScore: overall
+        ? `Overall: ${formatScore(overall)}`
+        : oral
+          ? `Oral: ${formatScore(oral)}`
+          : 'N/A',
     };
   }
 
